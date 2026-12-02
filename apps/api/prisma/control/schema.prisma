@@ -43,6 +43,10 @@ model Usuario {
   /// en uso activo lo refresca solo con esa frecuencia.
   ultimoBuildApp  String?
   ultimoAccesoApp DateTime?
+
+  /// Sesión vigente de la app móvil: solo el último inicio de sesión en la app
+  /// sirve (ver sesionAppReemplazada). null = aún no ha entrado desde el cambio.
+  sesionAppId String?
 }
 
 /// Un cliente (pyme auditada) = una base de datos física separada (ver dbName).

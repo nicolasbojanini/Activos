@@ -2,6 +2,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
+import { randomUUID } from 'node:crypto';
 import { ControlPrismaService } from '../prisma/control-prisma.service';
 import type { LoginDto } from './dto/login.dto';
 import type { RefreshDto } from './dto/refresh.dto';
@@ -10,7 +11,25 @@ import type { AuthenticatedUser } from './types/authenticated-user';
 interface JwtRefreshPayload {
   sub: string;
   type: 'refresh';
+  sid?: string;
 }
+
+/**
+ * Una sola sesión activa por usuario en la app: el último inicio de sesión gana.
+ * Se evalúa para tokens de la app (traen `sid`) y para cualquier petición de la
+ * app (header X-App-Build, que la web no manda), lo que cubre las sesiones
+ * abiertas antes de este cambio, cuyos tokens no traen `sid`.
+ */
+export function sesionAppReemplazada(
+  sesionVigente: string | null,
+  sid: string | undefined,
+  buildApp: string | undefined,
+): boolean {
+  return !!sesionVigente && (!!sid || !!buildApp) && sid !== sesionVigente;
+}
+
+export const MENSAJE_SESION_REEMPLAZADA =
+  'La sesión se inició en otro dispositivo';
 
 @Injectable()
 export class AuthService {
@@ -20,18 +39,21 @@ export class AuthService {
     private readonly config: ConfigService,
   ) {}
 
-  private signAccessToken(userId: string) {
-    return this.jwt.sign({ sub: userId, type: 'access' }, {
+  private signAccessToken(userId: string, sid?: string) {
+    return this.jwt.sign({ sub: userId, type: 'access', ...(sid && { sid }) }, {
       secret: this.config.getOrThrow<string>('JWT_ACCESS_SECRET'),
       expiresIn: this.config.get<string>('JWT_ACCESS_EXPIRES_IN', '15m'),
     } as JwtSignOptions);
   }
 
-  private signRefreshToken(userId: string) {
-    return this.jwt.sign({ sub: userId, type: 'refresh' }, {
-      secret: this.config.getOrThrow<string>('JWT_REFRESH_SECRET'),
-      expiresIn: this.config.get<string>('JWT_REFRESH_EXPIRES_IN', '30d'),
-    } as JwtSignOptions);
+  private signRefreshToken(userId: string, sid?: string) {
+    return this.jwt.sign(
+      { sub: userId, type: 'refresh', ...(sid && { sid }) },
+      {
+        secret: this.config.getOrThrow<string>('JWT_REFRESH_SECRET'),
+        expiresIn: this.config.get<string>('JWT_REFRESH_EXPIRES_IN', '30d'),
+      } as JwtSignOptions,
+    );
   }
 
   private toUsuarioOutput(usuario: {
@@ -92,9 +114,20 @@ export class AuthService {
 
     this.registrarBuildApp(usuario.id, buildApp);
 
+    // Solo la app abre una "sesión única"; entrar al portal web no la toca. Se
+    // espera la escritura: sin ella el token recién emitido nacería inválido.
+    let sid: string | undefined;
+    if (buildApp) {
+      sid = randomUUID();
+      await this.prisma.usuario.update({
+        where: { id: usuario.id },
+        data: { sesionAppId: sid },
+      });
+    }
+
     return {
-      accessToken: this.signAccessToken(usuario.id),
-      refreshToken: this.signRefreshToken(usuario.id),
+      accessToken: this.signAccessToken(usuario.id, sid),
+      refreshToken: this.signRefreshToken(usuario.id, sid),
       usuario: this.toUsuarioOutput(usuario),
     };
   }
@@ -119,10 +152,13 @@ export class AuthService {
     if (!usuario || !usuario.activo) {
       throw new UnauthorizedException('Usuario no encontrado o inactivo');
     }
+    if (sesionAppReemplazada(usuario.sesionAppId, payload.sid, buildApp)) {
+      throw new UnauthorizedException(MENSAJE_SESION_REEMPLAZADA);
+    }
 
     this.registrarBuildApp(usuario.id, buildApp);
 
-    return { accessToken: this.signAccessToken(usuario.id) };
+    return { accessToken: this.signAccessToken(usuario.id, payload.sid) };
   }
 
   async me(userId: string) {
