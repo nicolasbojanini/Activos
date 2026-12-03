@@ -70,6 +70,9 @@ const UMBRAL_ESCALADA_CARPETA_PUBLICA = 20;
 /** Enfriamiento entre sincronizaciones disparadas por volver a primer plano (ver useEffect de AppState). */
 const ULTIMO_INTENTO_MIN_MS = 20 * 60 * 1000;
 
+/** Antigüedad a partir de la cual volver a primer plano consulta de nuevo si hay actualización. */
+const ACTUALIZACION_VIGENCIA_MS = 60 * 60 * 1000;
+
 /**
  * Número de build legible para verificar por teléfono que todo el equipo
  * tiene la misma versión instalada — sube 1 por cada build de CI
@@ -219,13 +222,18 @@ export function InicioScreen({ navigation }: Props) {
   useEffect(() => {
     const suscripcion = AppState.addEventListener('change', (siguiente) => {
       if (siguiente !== 'active') return;
+      // La PDA casi nunca cierra la app: sin esto el aviso solo se consultaba al abrirla.
+      void queryClient.refetchQueries({
+        queryKey: ['actualizacion'],
+        predicate: (q) => q.isStaleByTime(ACTUALIZACION_VIGENCIA_MS),
+      });
       const ahora = Date.now();
       if (ahora - ultimoIntentoRef.current < ULTIMO_INTENTO_MIN_MS) return;
       ultimoIntentoRef.current = ahora;
       void ejecutarSincronizacion();
     });
     return () => suscripcion.remove();
-  }, [ejecutarSincronizacion]);
+  }, [ejecutarSincronizacion, queryClient]);
 
   // Delta: trae solo lo que cambió en el servidor desde la última sincronización
   // (ediciones web, re-imports, capturas de otros auditores) en vez de
@@ -238,6 +246,7 @@ export function InicioScreen({ navigation }: Props) {
   };
 
   const onRefresh = async () => {
+    void queryClient.refetchQueries({ queryKey: ['actualizacion'] });
     if (!proyectoId) return;
     setRefrescando(true);
     try {
@@ -362,12 +371,12 @@ export function InicioScreen({ navigation }: Props) {
 
   // Aviso de actualización manual: revisa contra el último GitHub Release
   // publicado por CI (ver actualizacion.ts) — no descarga ni instala sola,
-  // solo avisa. staleTime largo: no tiene sentido pegarle a la API de
-  // GitHub más de un par de veces al día por dispositivo.
+  // solo avisa. Se vuelve a consultar al regresar a primer plano (como mucho una
+  // vez por hora si la anterior funcionó) y al deslizar para actualizar.
   const { data: actualizacion } = useQuery({
     queryKey: ['actualizacion'],
     queryFn: verificarActualizacion,
-    staleTime: 1000 * 60 * 60 * 6,
+    staleTime: ACTUALIZACION_VIGENCIA_MS,
   });
 
   const solicitarCarpetaPublica = () => {
