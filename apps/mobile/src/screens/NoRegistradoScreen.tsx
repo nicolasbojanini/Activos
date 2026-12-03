@@ -403,7 +403,6 @@ export function NoRegistradoScreen({ route, navigation }: Props) {
           valor={nombre}
           onChangeTexto={setNombre}
           placeholder="Ej. Silla de oficina"
-          soloLetrasActivo
           sugerencias={mapaSugerencias.nombre}
         />
 

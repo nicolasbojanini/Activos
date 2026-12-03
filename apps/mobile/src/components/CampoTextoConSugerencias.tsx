@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import { Pressable, Text, TextInput, View, type KeyboardTypeOptions } from 'react-native';
 import { colors, radius, spacing } from '@adn/ui-tokens';
-import { soloLetras } from '../lib/validacion-texto';
 
 const MAXIMO_SUGERENCIAS_MOSTRADAS = 6;
 
@@ -10,11 +9,8 @@ interface Props {
   onChangeTexto: (texto: string) => void;
   placeholder?: string;
   keyboardType?: KeyboardTypeOptions;
-  /** Filtra en tiempo real cualquier carácter que no sea letra — usado solo en el campo Nombre. */
-  soloLetrasActivo?: boolean;
   /** Valores ya escritos por el equipo en este mismo campo/proyecto (espejo local), de más a menos frecuentes. */
   sugerencias?: string[];
-  error?: string;
 }
 
 /**
@@ -29,9 +25,7 @@ export function CampoTextoConSugerencias({
   onChangeTexto,
   placeholder,
   keyboardType,
-  soloLetrasActivo,
   sugerencias,
-  error,
 }: Props) {
   const coincidencias = useMemo(() => {
     const consulta = valor.trim().toLowerCase();
@@ -45,12 +39,11 @@ export function CampoTextoConSugerencias({
     <View>
       <TextInput
         value={valor}
-        onChangeText={(texto) => onChangeTexto(soloLetrasActivo ? soloLetras(texto) : texto)}
-        style={[styles.input, error ? styles.inputError : null]}
+        onChangeText={onChangeTexto}
+        style={styles.input}
         keyboardType={keyboardType}
         placeholder={placeholder}
       />
-      {error && <Text style={styles.errorTexto}>{error}</Text>}
       {coincidencias.length > 0 && (
         <View style={styles.chipsWrap}>
           {coincidencias.map((s) => (
@@ -72,14 +65,6 @@ const styles = {
     paddingVertical: spacing[3],
     paddingHorizontal: spacing[3],
     fontSize: 14,
-  },
-  inputError: {
-    borderColor: colors.state.danger,
-  },
-  errorTexto: {
-    color: colors.state.danger,
-    fontSize: 12,
-    marginTop: spacing[1],
   },
   chipsWrap: {
     flexDirection: 'row' as const,

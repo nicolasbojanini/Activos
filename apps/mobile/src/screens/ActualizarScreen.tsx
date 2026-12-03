@@ -13,7 +13,6 @@ import { obtenerActivoLocal } from '../db/sync';
 import { useProyectoActual } from '../lib/useProyectoActual';
 import { useConfiguracionCampos } from '../lib/useConfiguracionCampos';
 import { encolarRegistro } from '../lib/registro-offline';
-import { esSoloLetras } from '../lib/validacion-texto';
 import { registrarValoresUsados, useSugerencias } from '../lib/useSugerencias';
 import { CampoTextoConSugerencias } from '../components/CampoTextoConSugerencias';
 import { calcularReubicacionAutomatica } from '../lib/ubicacion-relocate';
@@ -390,18 +389,6 @@ export function ActualizarScreen({ route, navigation }: Props) {
       return;
     }
 
-    // El nombre puede venir con números de antes de esta restricción (p. ej.
-    // importado por Excel) — si nunca se toca, valoresExtra igual lo trae
-    // precargado, así que este chequeo aplica aunque el auditor no lo edite.
-    const nombreActual = valoresExtra.nombre;
-    if (nombreActual !== undefined && !esSoloLetras(nombreActual)) {
-      Alert.alert(
-        'Nombre inválido',
-        'El nombre no puede contener números. Corrígelo para poder guardar esta auditoría.',
-      );
-      return;
-    }
-
     setEnviando(true);
     const { activo } = resultado;
 
@@ -658,13 +645,7 @@ export function ActualizarScreen({ route, navigation }: Props) {
                 onChangeTexto={(texto) => setValoresExtra((v) => ({ ...v, [c.campo]: texto }))}
                 keyboardType={c.tipo === 'number' ? 'numeric' : 'default'}
                 placeholder={c.etiqueta}
-                soloLetrasActivo={c.campo === 'nombre'}
                 sugerencias={mapaSugerencias[c.campo]}
-                error={
-                  c.campo === 'nombre' && !esSoloLetras(valoresExtra.nombre ?? '')
-                    ? 'El nombre no puede contener números.'
-                    : undefined
-                }
               />
             </View>
           ),
